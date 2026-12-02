@@ -81,12 +81,12 @@ Func WornBeltsSetup()
     ElseIf $BeltFarmState = 0 Then
         LogError("We don't have the Bandit Raid quest!")
         LogInfo("Lets get it!")
-        Sleep(1000)
+        Sleep(2500)
         If Not GetBeltQuest() Then Return
     ElseIf $BeltFarmState = 3 Then
         LogWarn("Bandit Raid quest is completed, lets ditch and retake it!")
         Quest_AbandonQuest(0x29)
-        Sleep(1000)
+        Sleep(2500)
         If Not GetBeltQuest() Then Return
     EndIf
 
@@ -95,12 +95,12 @@ Func WornBeltsSetup()
     ElseIf Map_GetMapID() <> 164 And Map_IsMapUnlocked(164) Then
         LogInfo("We are not in Ashford Abbey. Teleporting to Ashford...")
         RndTravel(164)
-        Sleep(2000)
+        Sleep(3500)
     ElseIf Not Map_IsMapUnlocked(164) Then
         LogWarn("Ashford Abbey is not unlocked on this character, lets try to run there...")
         While Not UnlockAshford()
             LogError("Failed to unlock Ashford Abbey.  Retrying...")
-            Sleep(2000)
+            Sleep(3500)
         WEnd
     EndIf
 EndFunc
@@ -112,7 +112,7 @@ Func WornBeltsFarm()
 
     ExitAshford()
 
-    Sleep(1000)
+    Sleep(3450)
 
     $RunTime = TimerInit()
 
@@ -158,7 +158,7 @@ Func GetBeltQuest()
 
     MoveTo(11062, 10709)
 
-    Other_RndSleep(1000)
+    Other_RndSleep(1500)
     Agent_GoNPC(GetNearestNPCToAgent(-2))
     Other_RndSleep(500)
     Ui_Dialog(0x802903)

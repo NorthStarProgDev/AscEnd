@@ -18,16 +18,18 @@
 #include "Farm_FatStackTwoFiddy.au3"
 #include "Farm_SkaleAlt.au3"
 #include "Farm_CharrBossFarm.au3"
+#include "Farm_CharrBossBandit.au3"
 #include "Farm_SpiderLegs.au3"
 
 
 
-Global $g_a_Farms[21][2] = [ _
+Global $g_a_Farms[22][2] = [ _
     ["", ""], _
     ["Charr at the Gate", "Farm_CharrAtTheGate"], _
     ["Farmer Hamnet", "Farm_Hamnet"], _
     ["Run To Outposts", "Farm_RunToOutposts"], _
     ["Charr Boss Farm", "Farm_CharrBossFarm"], _
+    ["Piken Charr Boss", "Farm_CharrBossPiken"], _
     ["Red Iris Run", "Farm_RedIris"], _
     ["Unnatural Seeds", "Farm_UnnaturalSeeds"], _
     ["Worn Belts", "Farm_WornBelts"], _

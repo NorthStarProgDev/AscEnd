@@ -18,12 +18,13 @@ Global $NormalGatePathLoop[3][2] = [ _
     ]
 
 ; Pathing from (Ascalon -> gate lever)
-Global $CharrGatePathLoop[5][2] = [ _
-    [3118, 6530], _
-    [36, 6952], _
-    [-3215, 12159], _
-    [-4820, 12844], _
-    [-5386, 12815] _
+Global $CharrGatePathLoop[6][2] = [ _
+    [4167, 5950], _
+    [-77, 7117], _
+    [-1788, 9891], _
+    [-3200, 13030], _
+    [-5104, 12997], _
+    [-5449, 12828] _
     ]
 
 ; If gate lever pull failed, path back up
@@ -33,7 +34,7 @@ Global $retrypathLoop[6][2] = [ _
     [-3296, 11764], _
     [-3663, 12426], _
     [-4820, 12844], _
-    [-5386, 12815] _
+    [-5449, 12828] _
     ]
 
 ; From gate lever -> through portal
@@ -154,18 +155,21 @@ Func CharrCombatLoop() ; Combat loop for charr bosses
     LogInfo("Arrived in the Northlands, time to burn some furr.")
 
     $RunTime = TimerInit()
+    $gDevonaRezUsed = False
+    $gDevonaRezAttempt = 0
+    $gDevonaRezCount = 0
 
     UseSummoningStone()
     RunToUpkeep($NormalGatePathLoop, $gUpkeepSkills)
 
-    Switch $gProf
-        Case 63
+    Switch GetPrimaryProf()
+        Case 6, 2
             If Not GetPartyDead() Then FirstGroupEmo()
             If Not GetPartyDead() Then GrawlEmo() ; Fight Grawl if they are there?
             If Not GetPartyDead() Then SecondGroupEmo()
             If Not GetPartyDead() Then LeftCornerEmo()
             If Not GetPartyDead() Then BossesEmo()
-        Case 42
+        Case 4
             If Not GetPartyDead() Then FirstGroupNecro()
             If Not GetPartyDead() Then GrawlNecro()
             If Not GetPartyDead() Then SecondGroupNecro()
@@ -242,12 +246,16 @@ Func InitialSetup()
     Sleep(1000)
 
     Local $Pri = Agent_GetAgentInfo(-2, "Primary")
+    If $Pri = 0 Then $Pri = Party_GetPartyProfessionInfo(-2, "Primary")
     Local $Sec = Agent_GetAgentInfo(-2, "Secondary")
 
-    $gProf =  ($Pri * 10) + $Sec ; Identify prof combos
+    $gProf = ($Pri * 10) + $Sec ; Identify prof combos
+    $gDevonaRezUsed = False
+    $gDevonaRezAttempt = 0
+    $gDevonaRezCount = 0
 
-    Switch $gProf
-        Case 63
+    Switch $Pri
+        Case 6
             LogInfo("Loading E/Mo upkeep skills and build...")
             Sleep(500)
             Attribute_LoadSkillTemplate("OgNEoKfN+XgsihShNzVSLQC")
@@ -255,12 +263,20 @@ Func InitialSetup()
             $gUpkeepSkills = $EmoUpkeep
             Sleep(1500)
             Return True
-        Case 42
+        Case 4
             LogInfo("Loading N/R upkeep skills and build...")
             Sleep(500)
-            Attribute_LoadSkillTemplate("OAJUQqyaScF+ONTpNZi2zBAA")
+            Attribute_LoadSkillTemplate("OAJUQqyaScF+ONTpNZCA0WAA")
             Sleep(250)
             $gUpkeepSkills = $NecroUpKeep
+            Sleep(1500)
+            Return True
+        Case 2
+            LogInfo("Loading R/W upkeep skills and build...")
+            Sleep(500)
+            Attribute_LoadSkillTemplate("OgAUYj7iz8F++1MWxXGA0WAA")
+            Sleep(250)
+            $gUpkeepSkills = $RangerUpKeep
             Sleep(1500)
             Return True
         Case Else

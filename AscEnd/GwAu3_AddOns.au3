@@ -781,9 +781,11 @@ Func StayAlive()
             EndIf
         Next
     EndIf
+
+    TryRezDevona(True)
 EndFunc   ;==>Stay Alive
 
-Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500)
+Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500, $aKiteDistance = 0)
 
     Local $timer = TimerInit()
     Local $maxKillTime = 180000
@@ -794,15 +796,35 @@ Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500)
     Local $tolerance = 150
     Local $adjustFactor = 0.6
     Local $desiredDistance = 900
+    Switch GetPrimaryProf()
+        Case 6
+            $desiredDistance = 700
+        Case 4
+            $desiredDistance = 1100
+        Case 2
+            $desiredDistance = 900
+    EndSwitch
+    If $aKiteDistance > 0 Then $desiredDistance = $aKiteDistance
     Local $PendingSkills[0]
 
     If GetPartyDead() Then Return False
 
     Switch $filterFunc
         Case "CharrFilter"
-            If GetNumberOfCharrInRangeOfXY($refX, $refY, $range) = 0 Then Return True
+            If GetNumberOfCharrInRangeOfXY($refX, $refY, $range) = 0 Then
+                TryRezDevona(True)
+                Return True
+            EndIf
+        Case "BanditFilter"
+            If GetNumberOfBanditsInRangeOfXY($refX, $refY, $range) = 0 Then
+                TryRezDevona(True)
+                Return True
+            EndIf
         Case "EnemyFilter"
-            If GetNumberOfFoesInRangeOfAgent(-2, $range) = 0 Then Return True
+            If GetNumberOfFoesInRangeOfAgent(-2, $range) = 0 Then
+                TryRezDevona(True)
+                Return True
+            EndIf
     EndSwitch
 
     Do
@@ -853,7 +875,23 @@ Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500)
             Next
         EndIf
 
-        If GetNumberOfCharrInRangeOfXY($refX, $refY, $range) = 0 Then Return True
+        Switch $filterFunc
+            Case "BanditFilter"
+                If GetNumberOfBanditsInRangeOfXY($refX, $refY, $range) = 0 Then
+                    TryRezDevona(True)
+                    Return True
+                EndIf
+            Case "EnemyFilter"
+                If GetNumberOfFoesInRangeOfAgent(-2, $range) = 0 Then
+                    TryRezDevona(True)
+                    Return True
+                EndIf
+            Case Else
+                If GetNumberOfCharrInRangeOfXY($refX, $refY, $range) = 0 Then
+                    TryRezDevona(True)
+                    Return True
+                EndIf
+        EndSwitch
 
         $targetCaster = GetNearestEnemyToAgent(-2, $range, $GC_I_AGENT_TYPE_LIVING, 1, "CharrCasterFilter")
 
@@ -863,11 +901,13 @@ Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500)
             Agent_Attack($target)
         EndIf
 
-        Switch $gProf
-            Case 63
+        Switch GetPrimaryProf()
+            Case 6
                 EmoKill($targetCaster, $target)
-            Case 42
+            Case 4
                 NecroKill($targetCaster, $target)
+            Case 2
+                RangerKill($targetCaster, $target)
             Case Else
                 Agent_Attack($target)
         EndSwitch
@@ -900,6 +940,8 @@ Func StayAlive_Kill($refX, $refY, $filterFunc = "EnemyFilter", $range = 2500)
         EndIf
 
     Until GetNumberOfFoesInRangeOfAgent(-2, $range) = 0 Or ComputeDistanceSquared($refX, $refY, $myX, $myY) >= $range * $range Or GetPartyDead() Or TimerDiff($timer) >= $maxKillTime
+
+    If Not GetPartyDead() Then TryRezDevona(True)
 
     Return Not GetPartyDead()
 EndFunc   ;==>StayAlive_Kill
@@ -949,6 +991,9 @@ Func NecroKill($targC, $targ)
     Local $hp = GetMyHP()
     Local $energy = GetEnergyPercent()
 
+    If TryRezDevona(False) Then Return
+    If TryRezPet() Then Return
+
     Local $corpse = GetNearestCorpseToAgent(-2, 1600)
     Local $corpseCount = GetNumberOfCorpseInRangeOfAgent(-2, 1600)
     Local $minionCount = GetNumberOfMinionsInRangeOfAgent(-2, 1600)
@@ -968,7 +1013,7 @@ Func NecroKill($targC, $targ)
     EndIf
 
     ; 2. Build minions, but do not let it completely lock out damage
-    ; assuming skill 3 = minion skill
+    ; skill 3 = Animate Bone Horror
     If $minionCount < 8 And $corpse <> 0 And $corpseCount > 0 And $energy > 0.30 Then
         If IsRecharged(3) Then
             UseSkillEx(3, $corpse)
@@ -1003,13 +1048,215 @@ Func NecroKill($targC, $targ)
     EndIf
 
 EndFunc   ;==>NecroKill
+
+Func RangerKill($targC, $targ)
+    Local $hp = GetMyHP()
+
+    If TryRezDevona(False) Then Return
+    If TryRezPet() Then Return
+
+    Local $fightTarget = 0
+    If $targC <> 0 Then
+        $fightTarget = $targC
+    Else
+        $fightTarget = $targ
+    EndIf
+
+    ; Skill 1: Troll Unguent. Upkeep keeps it running; this recasts it when hurt.
+    If IsRecharged(1) And $hp < 0.70 Then
+        UseSkillEx(1, -2)
+        Sleep(250)
+        Return
+    EndIf
+
+    ; Skill 2: Ignite Arrows. The preparation lasts 24 seconds, so recast on a 25 second timer.
+    Local $igniteReady = ($gIgniteArrowsTimer = 0)
+    If Not $igniteReady Then $igniteReady = (TimerDiff($gIgniteArrowsTimer) >= 25000)
+    If $igniteReady And IsRecharged(2) Then
+        UseSkillEx(2, -2)
+        If Not IsRecharged(2) Then $gIgniteArrowsTimer = TimerInit()
+        Sleep(200)
+    EndIf
+
+    If $fightTarget = 0 Then Return
+
+    ; Skill 3: Dual Shot
+    If IsRecharged(3) Then
+        UseSkillEx(3, $fightTarget)
+        Sleep(200)
+    EndIf
+
+    ; Skill 4: Power Shot
+    If IsRecharged(4) Then
+        UseSkillEx(4, $fightTarget)
+        Sleep(200)
+    EndIf
+
+    ; Skill 5: Point Blank Shot. Half of bow range, so skip it while kiting out at 900.
+    If IsRecharged(5) And GetDistance($fightTarget, -2) <= 624 Then
+        UseSkillEx(5, $fightTarget)
+        Sleep(200)
+    EndIf
+EndFunc   ;==>RangerKill
+
+; Primary profession from gProf (Pri * 10 + Sec). Ranger with any secondary is still 2.
+Func GetPrimaryProf()
+    If $gProf = "" Or $gProf = 0 Then Return Agent_GetAgentInfo(-2, "Primary")
+    Return Int($gProf / 10)
+EndFunc   ;==>GetPrimaryProf
+
+Func _IsDeadAllyAgent($aAgent)
+    If $aAgent = 0 Then Return False
+    If Agent_ConvertID($aAgent) = Agent_GetMyID() Then Return False
+    Local $allegiance = Agent_GetAgentInfo($aAgent, "Allegiance")
+    If $allegiance = 3 Or $allegiance = 4 Or $allegiance = 5 Then Return False
+    If Agent_GetAgentInfo($aAgent, "IsDead") Then Return True
+    If Agent_GetAgentInfo($aAgent, "HP") <= 0 Then Return True
+    Return False
+EndFunc   ;==>_IsDeadAllyAgent
+
+; Pre-searing Devona is model ID 9339.
+Func GetDeadDevonaAgent($aRange = 5000)
+    Local $devona = GetDeadAgentByModelID($GC_I_MODELID_DEVONA, $aRange)
+    If $devona <> 0 Then Return $devona
+
+    Local $myID = Agent_GetMyID()
+    Local $best = 0
+    Local $bestDist = $aRange
+
+    Local $heroCount = Party_GetMyPartyInfo("ArrayHeroPartyMemberSize")
+    For $i = 1 To $heroCount
+        Local $id = Party_GetMyPartyHeroInfo($i, "AgentID", True)
+        If $id = 0 Or $id = $myID Then ContinueLoop
+        If Not _IsDeadAllyAgent($id) Then ContinueLoop
+        If Agent_GetAgentInfo($id, "ModelID") = $GC_I_MODELID_DEVONA Then Return $id
+        Local $dist = GetDistance($id, -2)
+        If $dist > $aRange Then ContinueLoop
+        If $best = 0 Or $dist < $bestDist Then
+            $best = $id
+            $bestDist = $dist
+        EndIf
+    Next
+
+    If $best <> 0 Then Return $best
+    Return 0
+EndFunc   ;==>GetDeadDevonaAgent
+
+Func GetSkillSlotByID($aSkillID)
+    For $i = 1 To 8
+        If Skill_GetSkillbarInfo($i, "SkillID") = $aSkillID Then Return $i
+    Next
+    Return 0
+EndFunc   ;==>GetSkillSlotByID
+
+; Pre-searing Resurrection Signet is skill ID 2.
+Func GetRezSkillSlot()
+    Local $slot = GetSkillSlotByID($GC_I_SKILL_ID_RESURRECTION_SIGNET)
+    If $slot = 0 Then $slot = GetSkillSlotByID(2)
+    If $slot <> 0 Then Return $slot
+
+    For $i = 1 To 8
+        Local $id = Skill_GetSkillbarInfo($i, "SkillID")
+        If $id = 0 Then ContinueLoop
+        If Skill_IsResurrectionSpecial($id) Or Skill_IsAnyResurrection($id) Then Return $i
+    Next
+    Return 0
+EndFunc   ;==>GetRezSkillSlot
+
+; Ranger: at most 2 Devona rezzes per run. Other professions: one cast per death.
+Func TryRezDevona($aMoveCloser = False)
+    Local $isRanger = (GetPrimaryProf() = 2)
+    If $isRanger And $gDevonaRezCount >= 2 Then Return False
+
+    Local $rezSlot = GetRezSkillSlot()
+    If $rezSlot = 0 Then Return False
+
+    Local $devona = GetDeadDevonaAgent(5000)
+    If $devona = 0 Then
+        $gDevonaRezUsed = False
+        $gDevonaRezAttempt = 0
+        Return False
+    EndIf
+
+    If $gDevonaRezUsed Then Return False
+    If Not IsRecharged($rezSlot) Then Return False
+    If $gDevonaRezAttempt <> 0 And TimerDiff($gDevonaRezAttempt) < 4000 Then Return False
+
+    Local $dist = GetDistance($devona, -2)
+    If $dist > 2500 Then
+        If Not $aMoveCloser Then Return False
+        If GetNumberOfFoesInRangeOfAgent(-2, 1000) > 0 Then Return False
+        Map_Move(Agent_GetAgentInfo($devona, "X"), Agent_GetAgentInfo($devona, "Y"), 0)
+        Return True
+    EndIf
+
+    LogInfo("Rezzing Devona...")
+    Agent_ChangeTarget($devona)
+    Sleep(50)
+    UseSkillEx($rezSlot, $devona, 5000)
+    $gDevonaRezAttempt = TimerInit()
+    $gDevonaRezUsed = True
+    If $isRanger Then
+        $gDevonaRezCount += 1
+        LogInfo("Devona rez " & $gDevonaRezCount & "/2")
+    EndIf
+    Return True
+EndFunc   ;==>TryRezDevona
+
+Func GetDeadPetAgent($aRange = 2500)
+    Local $id = Party_GetPetInfo(1, "AgentID")
+    If $id <> 0 Then
+        If Agent_GetAgentInfo($id, "IsDead") Or Agent_GetAgentInfo($id, "HP") <= 0 Then
+            If $aRange <= 0 Or GetDistance($id, -2) <= $aRange Then Return $id
+        EndIf
+    EndIf
+
+    Local $petModels[3] = [1368, 1388, 1383]
+    For $p = 0 To 2
+        Local $pet = GetDeadAgentByModelID($petModels[$p], $aRange)
+        If $pet <> 0 Then Return $pet
+    Next
+    Return 0
+EndFunc   ;==>GetDeadPetAgent
+
+Func TryRezPet()
+    If Not IsRecharged(7) Then Return False
+    Local $pet = GetDeadPetAgent(2500)
+    If $pet = 0 Then Return False
+    UseSkillEx(7, $pet)
+    Sleep(250)
+    Return True
+EndFunc   ;==>TryRezPet
+
+; Closest non-enemy agent with this model whose HP is 0.
+Func GetDeadAgentByModelID($aModelID, $aRange = 2500)
+    Local $agents = Agent_GetAgentArray($GC_I_AGENT_TYPE_LIVING)
+    If Not IsArray($agents) Or $agents[0] = 0 Then Return 0
+
+    Local $best = 0
+    Local $bestDist = $aRange
+    For $i = 1 To $agents[0]
+        Local $ptr = $agents[$i]
+        If Agent_GetAgentInfo($ptr, "ModelID") <> $aModelID Then ContinueLoop
+        If Agent_GetAgentInfo($ptr, "Allegiance") = 3 Then ContinueLoop
+        If Not Agent_GetAgentInfo($ptr, "IsDead") And Agent_GetAgentInfo($ptr, "HP") > 0 Then ContinueLoop
+
+        Local $dist = GetDistance($ptr, -2)
+        If $dist > $aRange Then ContinueLoop
+        If $best = 0 Or $dist < $bestDist Then
+            $best = $ptr
+            $bestDist = $dist
+        EndIf
+    Next
+    Return $best
+EndFunc   ;==>GetDeadAgentByModelID
 #EndRegion
 
 #Region AgentFilters
 
-Global $CharrFilter[12] = [1450, 1451, 1453, 1638, 1640, 1643, 1648, 1652, 1654, 1656, 1658, 1662]
+Global $CharrFilter[17] = [1638, 1640, 1641, 1643, 1648, 1649, 1652, 1653, 1654, 1656, 1658, 1659, 1662, 1450, 1451, 1452, 1453]
 
-Global $BanditFilter[10] = [1420, 1421, 1422, 1423, 9086, 9087, 9101, 9102, 9119, 9120]
+Global $BanditFilter[19] = [1420, 1421, 1422, 1423, 7824, 7825, 7839, 7840, 7857, 7858, 8811, 8812, 8813, 8625, 8626, 8675, 8676, 2574, 5885]
 
 Global $SpiderAloeFilter[5] = [1401, 1403, 1426, 1428, 1429]
 
@@ -1050,10 +1297,9 @@ Func CharrFilter($aAgentPtr)
     If Agent_GetAgentInfo($aAgentPtr, 'IsDead') > 0 Then Return False
 
     Local $ModelID = Agent_GetAgentInfo($aAgentPtr, 'PlayerNumber')
-    Local $CharrModelIDs[15] = [1649, 1640, 1641, 1643, 1648, 1652, 1654, 1658, 1662, 1453, 1450, 1451, 1656, 1638, 1659] ; Array of Charr model IDs
     Local $IsCharr = False
-    For $i = 0 To UBound($CharrModelIDs) - 1
-        If $ModelID == $CharrModelIDs[$i] Then
+    For $i = 0 To UBound($CharrFilter) - 1
+        If $ModelID == $CharrFilter[$i] Then
             $IsCharr = True
             ExitLoop
         EndIf
@@ -1099,10 +1345,9 @@ Func BanditFilter($aAgentPtr)
     If Agent_GetAgentInfo($aAgentPtr, 'IsDead') > 0 Then Return False
 
     Local $ModelID = Agent_GetAgentInfo($aAgentPtr, 'PlayerNumber')
-    Local $BanditModelIDs[10] = [1420, 1421, 1422, 1423, 9086, 9087, 9101, 9102, 9119, 9120] ; Array of bandit model IDs
     Local $IsBandit = False
-    For $i = 0 To UBound($BanditModelIDs) - 1
-        If $ModelID == $BanditModelIDs[$i] Then
+    For $i = 0 To UBound($BanditFilter) - 1
+        If $ModelID == $BanditFilter[$i] Then
             $IsBandit = True
             ExitLoop
         EndIf
@@ -1146,7 +1391,7 @@ Func NickFilter($aAgentPtr)
     If Agent_GetAgentInfo($aAgentPtr, 'Allegiance') <> 6 Then Return False
     If Agent_GetAgentInfo($aAgentPtr, 'HP') <= 0 Then Return False
     If Agent_GetAgentInfo($aAgentPtr, 'IsDead') > 0 Then Return False
-    If Agent_GetAgentInfo($aAgentPtr, 'PlayerNumber') <> 8972 Then Return False
+    If Agent_GetAgentInfo($aAgentPtr, 'PlayerNumber') <> 7711 Then Return False
 
     Return True
 EndFunc   ;==>NickFilter
@@ -1179,6 +1424,10 @@ Func GetNearestCharrToAgent($aAgentID = -2, $aRange = 1320, $aType = $GC_I_AGENT
     Return GetAgents($aAgentID, $aRange, $aType, $aReturnMode, $aCustomFilter)
 EndFunc   ;==>GetNearestCharrToAgent
 
+Func GetNearestBanditToAgent($aAgentID = -2, $aRange = 1320, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 1, $aCustomFilter = "BanditFilter")
+    Return GetAgents($aAgentID, $aRange, $aType, $aReturnMode, $aCustomFilter)
+EndFunc   ;==>GetNearestBanditToAgent
+
 Func GetNearestCorpseToAgent($aAgentID = -2, $aRange = 1300, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 1, $aCustomFilter = "CorpseFilter")
     Return GetAgents($aAgentID, $aRange, $aType, $aReturnMode, $aCustomFilter)
 EndFunc   ;==>GetNearestCorpseToAgent
@@ -1194,6 +1443,14 @@ EndFunc   ;==>GetNumberOfCharrInRangeOfAgent
 Func GetNumberOfCharrInRangeOfXY($aX, $aY, $aRange = 1320, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 0, $aCustomFilter = "CharrFilter")
     Return GetAgentsFromXY($aX, $aY, $aRange, $aType, $aReturnMode, $aCustomFilter)
 EndFunc   ;==>GetNumberOfCharrInRangeOfXY
+
+Func GetNumberOfBanditsInRangeOfAgent($aAgentID = -2, $aRange = 1320, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 0, $aCustomFilter = "BanditFilter")
+    Return GetAgents($aAgentID, $aRange, $aType, $aReturnMode, $aCustomFilter)
+EndFunc   ;==>GetNumberOfBanditsInRangeOfAgent
+
+Func GetNumberOfBanditsInRangeOfXY($aX, $aY, $aRange = 1320, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 0, $aCustomFilter = "BanditFilter")
+    Return GetAgentsFromXY($aX, $aY, $aRange, $aType, $aReturnMode, $aCustomFilter)
+EndFunc   ;==>GetNumberOfBanditsInRangeOfXY
 
 Func GetNumberOfMinionsInRangeOfAgent($aAgentID = -2, $aRange = 1320, $aType = $GC_I_AGENT_TYPE_LIVING, $aReturnMode = 0, $aCustomFilter = "MinionFilter")
     Return GetAgents($aAgentID, $aRange, $aType, $aReturnMode, $aCustomFilter)
@@ -1410,8 +1667,6 @@ Func CanPickUp($aItemPtr)
         Return True
     ElseIf IsPcon($aItemPtr) Then ; ==== Pcons ==== or all event items
         Return $isPconsPickup
-	ElseIf IsSpecialItem($aItemPtr) Then ; ==== Special Items ==== Tot bags etc..
-        Return True
     ElseIf IsRareMaterial($aItemPtr) Then    ; Rare Mats
         Return False
     ElseIf $lModelID == $CharrSalvKit Then
@@ -1486,7 +1741,7 @@ Func InventoryPre()
 
     LogInfo("Moving to Merchant..")
     MerchantAscalonPre()
-    Sleep(2000)
+    Sleep(3500)
 
     If FindIdentificationKit() = 0 Then
         If GetGoldCharacter() < 100 Or CountSlots() < 1 Then
@@ -2258,7 +2513,7 @@ Func IsPcon($aItem)
             Return True ; Party
         Case 18345, 21492, 21812, 22269, 22644, 22752, 28436, 36681
             Return True ; Sweets
-        Case 6370, 21488, 21489, 22191, 26784, 28433
+        Case 6370, 21488, 21489, 22191, 26784, 28433, 28434
             Return True ; DP Removal
         Case 15837, 21490, 30648, 31020
             Return True ; Tonic
@@ -3356,6 +3611,12 @@ Global $gProf
 Global $gUpkeepSkills
 Global $EmoUpkeep[2] = [8, 7]
 Global $NecroUpKeep[1] = [1]
+Global $RangerUpKeep[1] = [1]
+Global Const $GC_I_MODELID_DEVONA = 9339
+Global $gDevonaRezUsed = False
+Global $gDevonaRezAttempt = 0
+Global $gDevonaRezCount = 0
+Global $gIgniteArrowsTimer = 0
 
 ;~ General Items
 Global $General_Items_Array[6] = [2989, 2991, 2992, 5899, 5900, 22751]

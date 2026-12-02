@@ -2,26 +2,29 @@
 
 #cs ----------------------------------------------------------------------------
 
-    AutoIt Version: 3.3.18.0
-    Author:         Coaxx
+    AutoIt Version: 3.3.18.5
+    Author:         Coax
+	Edited by NorthStar 10/30/26
 
     Script Function:
     Farmer Hamnet - Pre Searing
 
 #ce ----------------------------------------------------------------------------
 
-Global $HamnetPath[5][2] = [ _
-    [2029, 6454], _
-    [2440, 5035], _
-    [2615, 4486], _
-    [2292, 4856], _
-    [2377, 5398] _
+Global $HamnetPath[4][2] = [ _
+    [1633, 6537], _
+    [2309, 5478], _
+    [2505, 4617],  _
+	[2419, 5074]  _
     ]
 
+Global $HamnetBandits[4] = [8675, 8676, 2574, 5885]
+
 Global $HamnetLeavePath[2][2] = [ _
-    [93, 8574], _
+    [-176, 8762], _
     [357, 7858] _
     ]
+
 
 Global $currLevel = 0
 Global $oldLevel = 0
@@ -115,7 +118,7 @@ Func Hamnet()
     Sleep(250)
     RunTo($HamnetPath)
 
-    AggroMoveSmartFilter(2574, 5885, 2200, 2200, $BanditFilter, True)
+    AggroMoveSmartFilter(2574, 5885, 2200, 2200, 0, False)
 
     If SurvivorMode() Or GetPartyDead() Then
         LogError("Run failed. Restarting...")
